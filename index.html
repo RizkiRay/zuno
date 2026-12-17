@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zuno</title>
+<meta name="claude:search" content="Interactive 3D viewer and servo simulator for Zuno, a small desk companion robot mascot with a screen face, ball shoulders, gripper hands and servo legs. Play motion presets such as waving, looking around, dancing and walking, or drag twelve sliders to move each servo by hand. Glossy toy product look on a warm peach background with a spec list.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700;800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F6D9C2,#2A1F1A);--panel:light-dark(#FFF6EC,#3A2C25);--ink:light-dark(#1E2A36,#FFF1E6);--mute:light-dark(#5B5048,#D9C3B3);--teal:#1F7A72;--orange:#E8673A}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{max-width:1240px;margin:0 auto;padding:20px 16px 0;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+header h1{font-size:44px}header p{margin:0;color:var(--mute)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;align-items:start}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.stage{position:relative}
+#view{width:100%;height:min(64vh,620px);display:block;border-radius:22px;touch-action:none;cursor:grab}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button{font:600 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:999px;border:0;background:var(--panel);color:var(--ink);cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.08)}
+button[aria-pressed=true]{background:var(--teal);color:#fff}
+button:focus-visible,input:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+.lbl{font-size:14px;color:var(--mute);margin:16px 0 0}
+</style>
+<header><h1>Zuno</h1><p>Robot yang suka bongkar alat · @zuno.bongkar · simulator 12 servo</p></header>
+<div class="wrap">
+<div class="stage"><canvas id="view" aria-label="Model 3D Zuno, seret untuk memutar"></canvas><div id="load">Memuat model 3D…</div>
+<p class="lbl">Animasi</p>
+<div class="row" id="anims"></div>
+<p class="lbl">Tampilan</p>
+<div class="row">
+<button id="b-spin" aria-pressed="true">Putar otomatis</button>
+<button id="b-hs" aria-pressed="false">Headset EEG</button>
+<button data-face="senang" aria-pressed="true">Senang</button>
+<button data-face="kaget" aria-pressed="false">Kaget</button>
+<button data-face="ngantuk" aria-pressed="false">Ngantuk</button>
+<button data-face="aha" aria-pressed="false">Aha!</button>
+<button id="b-talk" aria-pressed="false">Bicara</button>
+</div>
+<p class="lbl">Mulut <span id="visTag" style="display:inline-block;min-width:1.4em;margin-left:.4em;font-weight:700;color:#38E0CF"></span></p>
+<div class="row" id="vowels"><button data-v="A">A</button><button data-v="I">I</button><button data-v="U">U</button><button data-v="E">E</button><button data-v="O">O</button></div>
+<div class="row"><button data-v="M" data-l="M B P">M B P</button><button data-v="F" data-l="F V">F V</button><button data-v="L" data-l="L T D N">L T D N</button><button data-v="S" data-l="S Z C J">S Z C J</button><button data-v="K" data-l="K G H R">K G H R</button></div>
+<div class="row"><input id="sayTxt" value="halo aku zuno, suka bongkar alat elektronik" aria-label="Kalimat untuk diucapkan" style="flex:1;min-width:0;font:inherit;padding:.55em .8em;border-radius:999px;border:1px solid #ffffff22;background:#ffffff10;color:inherit"><button id="b-say">Ucapkan</button></div>
+<p class="lbl">LED dada</p>
+<div class="row" id="leds"></div>
+</div>
+<style>
+.servos{background:var(--panel);border-radius:22px;padding:16px 18px}
+.servos h2{font-size:24px}.servos header{padding:0;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.sv{display:grid;grid-template-columns:minmax(0,1fr) 3.6em;gap:2px 10px;align-items:center;margin-top:10px}
+.sv label{font-size:14px}.sv label b{color:var(--teal);font-weight:600;margin-right:6px}
+.sv output{text-align:right;font-variant-numeric:tabular-nums;font-size:14px;color:var(--mute)}
+.sv input{grid-column:1/-1;width:100%;height:28px;accent-color:var(--teal)}
+#mode{font-size:13px;color:var(--mute);margin:6px 0 0}
+</style>
+<section class="servos" aria-label="Slider servo">
+<header><h2>Servo</h2><button id="b-reset">Reset pose</button></header>
+<p id="mode">Mode manual: geser slider untuk menggerakkan servo.</p>
+<div id="sliders"></div>
+</section>
+</div>
+<style>
+.specs{max-width:1240px;margin:24px auto 40px;padding:0 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px}
+.specs div{background:var(--panel);border-radius:18px;padding:16px 18px}
+.specs b{display:block;font:800 26px "Red Hat Display",sans-serif;color:var(--teal)}
+.specs span{color:var(--mute);font-size:15px}
+</style>
+<section class="specs">
+<div><b>±23 cm</b><span>tinggi versi nyata (1:2 dari model animasi)</span></div>
+<div><b>12 servo</b><span>leher 2, bahu bola 4 (ayun + angkat), capit 2, pinggul 2, pergelangan kaki 2</span></div>
+<div><b>ESP32-S3 + 4,3"</b><span>wajah layar 800×480 dengan mikrofon dan audio untuk suara AI</span></div>
+<div><b>Jantung LED</b><span>inti RGB di balik akrilik susu berdetak seperti jantung, dikelilingi cincin 16 LED status</span></div>
+</section>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+{
+const cv = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.85;
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const C = { cream: '#FFF6EC', orange: '#E8673A', ink: '#1E2A36', teal: '#1F7A72' };
+const mat = (c, r = 0.55, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: r, envMapIntensity: 0.3, ...o });
+const add = (geo, m, x, y, z, parent = scene) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o; };
+const rbox = (w, h, d, r) => new RoundedBoxGeometry(w, h, d, 4, r);
+const jero = new THREE.Group();  scene.add(jero);
+const gloss = (c, r = 0.22) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.5 });
+const cream = gloss(C.cream), orange = gloss(C.orange, 0.3), teal = gloss(C.teal, 0.3), ink = mat(C.ink, 0.4);
+const metal = mat('#3A4652', 0.3, { metalness: 0.7 });
+const smoke = new THREE.MeshPhysicalMaterial({ color: '#0E161D', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.8 });
+const lathe = (pts, seg = 64) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+// legs: the hip servos live inside the body. Each leg is a round column that rises into a dark socket in
+// the flat underside and turns there (round, because it rotates). The ankle servo sits in a housing at the
+// bottom of the leg; its horn, on the front, drives a mount on top of the foot.
+const leg = {};
+[['L', -1], ['R', 1]].forEach(([s, d]) => {
+  add(new THREE.TorusGeometry(0.023, 0.004, 10, 32).rotateX(Math.PI / 2), ink, d * 0.042, 0.0855, 0, jero);   // socket rim
+  add(new THREE.CylinderGeometry(0.023, 0.023, 0.003, 32), ink, d * 0.042, 0.0862, 0, jero);                 // socket recess
+  const hp = new THREE.Group(); hp.position.set(d * 0.042, 0.085, 0); jero.add(hp);
+  add(new THREE.CylinderGeometry(0.019, 0.019, 0.018, 32), cream, 0, -0.005, 0, hp);         // leg column
+  add(new THREE.TorusGeometry(0.0195, 0.003, 8, 32).rotateX(Math.PI / 2), teal, 0, -0.002, 0, hp);   // accent ring
+  add(rbox(0.07, 0.034, 0.06, 0.012), cream, 0, -0.031, 0, hp);                               // ankle servo housing (fits a 9 g servo)
+  const kn = new THREE.Group(); kn.position.set(0, -0.049, 0); hp.add(kn);
+  add(new THREE.CylinderGeometry(0.011, 0.011, 0.004, 20).rotateX(Math.PI / 2), metal, 0, 0.018, 0.031, kn);   // ankle horn
+  add(rbox(0.026, 0.01, 0.044, 0.004), ink, 0, -0.004, 0, kn);                               // foot mount
+  add(rbox(0.08, 0.018, 0.12, 0.008), cream, 0, -0.018, 0.012, kn);                          // foot
+  add(rbox(0.082, 0.007, 0.122, 0.003), orange, 0, -0.032, 0.012, kn);                       // rubber sole
+  leg[s] = { hp, kn };
+});
+// body: a rounded pod, slightly narrower at the bottom
+const BP = [[0, 0], [0.066, 0], [0.076, 0.006], [0.082, 0.035], [0.088, 0.1], [0.086, 0.135], [0.07, 0.158], [0.04, 0.166], [0, 0.168]];
+// the profile is resampled finely so the flat chest facet below has a clean round edge
+const bpFine = []; for (let i = 1; i < BP.length; i++) { const [r0, y0] = BP[i - 1], [r1, y1] = BP[i], n = Math.max(1, Math.ceil(Math.hypot(r1 - r0, y1 - y0) / 0.0015)); for (let k = i === 1 ? 0 : 1; k <= n; k++) bpFine.push([r0 + (r1 - r0) * k / n, y0 + (y1 - y0) * k / n]); }
+const bodyGeo = lathe(bpFine, 256);
+bodyGeo.scale(1, 1, 0.82);
+// chest facet: a flat round pad machined into the front of the shell, so a flat bezel,
+// a flat LED ring PCB and a flat acrylic disc can be screwed on like in a real product
+const FAC = { y: 0.105, r: 0.0515, z: 0.0595 };
+{ const p = bodyGeo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+  if (z > FAC.z && x * x + (y - FAC.y) ** 2 < FAC.r * FAC.r) p.setZ(i, FAC.z); } bodyGeo.computeVertexNormals(); }
+const body = add(bodyGeo, cream, 0, 0.085, 0, jero);
+add(new THREE.TorusGeometry(0.083, 0.005, 10, 64).rotateX(Math.PI / 2).scale(1, 1, 0.82), teal, 0, 0.135, 0, jero);   // seam
+// chest: a status window. A graphite bezel set into the shell holds a ring of 16 LED segments around a smoked
+// glass window onto the circuit board. The ring shows what Zuno is doing (thinking, talking, battery).
+const win = new THREE.Group(); win.position.set(0, 0.085 + FAC.y, FAC.z); jero.add(win);
+// all flat parts, stacked on the facet (z = 0 is the facet face)
+const bezelGeo = new THREE.LatheGeometry([[0.0275, 0.0015], [0.0285, 0.0052], [0.044, 0.0048], [0.0466, 0.0028], [0.0478, 0.0012], [0.0492, 0.0004], [0.0492, -0.003]].map(([r, h]) => new THREE.Vector2(r, h)), 96);
+bezelGeo.rotateX(Math.PI / 2);
+add(bezelGeo, new THREE.MeshPhysicalMaterial({ color: '#2B3138', roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.2, side: THREE.DoubleSide }), 0, 0, 0, win);
+const ledSeg = [];
+for (let i = 0; i < 16; i++) {
+  const a = i / 16 * Math.PI * 2, m = new THREE.MeshStandardMaterial({ color: '#BFF7EF', emissive: '#38E0CF', emissiveIntensity: 1.2 });
+  const g = add(rbox(0.009, 0.0042, 0.003, 0.0015), m, Math.cos(a) * 0.0365, Math.sin(a) * 0.0365, 0.0052, win); g.rotation.z = a + Math.PI / 2; ledSeg.push(m);
+}
+// heart core: a 7-LED RGB board behind a frosted opal acrylic disc, so it glows as one soft light
+const coreTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  const r = g.createRadialGradient(64, 64, 4, 64, 64, 64); r.addColorStop(0, '#ffffff'); r.addColorStop(0.55, '#d9d9d9'); r.addColorStop(1, '#7a7a7a');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
+const coreMat = new THREE.MeshStandardMaterial({ color: '#E8FFFC', emissive: '#38E0CF', emissiveMap: coreTex, emissiveIntensity: 1.2, roughness: 0.9 });
+add(new THREE.CircleGeometry(0.0282, 64), mat('#1B2128', 0.6), 0, 0, 0.0006, win);           // dark well behind the diffuser
+const core = add(new THREE.SphereGeometry(0.0272, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.12), coreMat, 0, 0, 0.0015, win);   // slightly domed opal disc
+// back: a tiny charging port
+add(rbox(0.03, 0.01, 0.01, 0.004), ink, 0, 0.13, -0.07, jero);
+// arms: short paddles on ring joints
+const arm = {};
+[['L', -1], ['R', 1]].forEach(([s, d]) => {
+  const sh = new THREE.Group(); sh.position.set(d * 0.088, 0.205, 0); jero.add(sh);
+  // a two-axis ball shoulder, the way finished robots hide their mechanics: both servos sit inside a smooth
+  // shoulder ball; outside you only see a thin dark seam where the ball meets the body and where the arm leaves it.
+  add(new THREE.TorusGeometry(0.024, 0.0025, 10, 40).rotateY(Math.PI / 2), ink, d * 0.002, 0, 0, sh);    // seam at the body
+  const el = new THREE.Group(); el.position.set(d * 0.018, 0, 0); sh.add(el);                            // pitch (x axis)
+  add(new THREE.SphereGeometry(0.03, 40, 28), cream, 0, 0, 0, el);                                       // shoulder ball
+  const rl = new THREE.Group(); el.add(rl);                                                              // roll (z axis), at the ball centre
+  add(new THREE.TorusGeometry(0.0175, 0.002, 8, 32).rotateX(Math.PI / 2), ink, 0, -0.026, 0, rl);       // seam where the arm leaves
+  const ua = add(lathe([[0, 0], [0.0165, 0.002], [0.018, 0.02], [0.0165, 0.05], [0.0145, 0.06], [0, 0.062]], 32), cream, 0, -0.074, 0, rl);   // upper arm
+  const hd = new THREE.Group(); hd.position.set(0, -0.076, 0); rl.add(hd);
+  // a two-jaw gripper instead of a round hand
+  add(new THREE.CylinderGeometry(0.015, 0.015, 0.01, 24), metal, 0, 0.004, 0, hd);
+  add(rbox(0.052, 0.024, 0.048, 0.008), orange, 0, -0.01, 0, hd);
+  const jaws = [-1, 1].map((k) => {
+    const j = new THREE.Group(); j.position.set(k * 0.016, -0.022, 0); hd.add(j);
+    add(rbox(0.009, 0.034, 0.02, 0.004), cream, 0, -0.016, 0, j);
+    add(rbox(0.014, 0.009, 0.02, 0.0035), cream, -k * 0.004, -0.031, 0, j);
+    add(rbox(0.003, 0.02, 0.016, 0.0015), ink, -k * 0.005, -0.02, 0, j);   // rubber grip pad
+    j.rotation.z = k * 0.22;
+    return j;
+  });
+  arm[s] = { sh, el, rl, hd, jaws };
+});
+// neck gimbal and head
+const neck = new THREE.Group(); neck.position.set(0, 0.253, 0); jero.add(neck);
+add(new THREE.CylinderGeometry(0.046, 0.05, 0.01, 40), metal, 0, 0.0, 0, neck);           // pan turntable
+add(new THREE.CylinderGeometry(0.03, 0.034, 0.018, 32), ink, 0, 0.014, 0, neck);           // pan servo column
+add(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 24).rotateZ(Math.PI / 2), metal, 0, 0.028, 0, neck);   // tilt axle
+[-1, 1].forEach((d) => add(rbox(0.01, 0.032, 0.036, 0.004), ink, d * 0.052, 0.03, 0, neck));   // tilt brackets
+const head = new THREE.Group(); head.position.set(0, 0.034, 0); neck.add(head);
+add(rbox(0.27, 0.205, 0.2, 0.075), cream, 0, 0.1, 0, head);
+add(rbox(0.225, 0.158, 0.02, 0.062), smoke, 0, 0.1, 0.091, head);
+const eyeM = new THREE.MeshStandardMaterial({ color: '#D9FFF8', emissive: '#7CF5E4', emissiveIntensity: 1.6 });
+const eyes = [-0.048, 0.048].map((x) => add(new THREE.CapsuleGeometry(0.019, 0.032, 8, 24), eyeM, x, 0.105, 0.103, head));
+eyes.forEach((e) => { e.scale.set(1, 1, 0.06); e.position.z = 0.1015; });
+const smile = add(new THREE.TorusGeometry(0.014, 0.0035, 8, 24, Math.PI), new THREE.MeshStandardMaterial({ color: C.orange, emissive: C.orange, emissiveIntensity: 0.8 }), 0, 0.058, 0.1015, head); smile.rotation.z = Math.PI; smile.scale.z = 0.15;
+// talking mouth: an orange rounded opening with a dark inside, opened by the voice level
+// talking mouth: drawn on the face display as vowel shapes (visemes). Each shape is a superellipse:
+// half-width w, half-height h, squareness p, plus how much upper teeth and tongue show.
+const VIS = {
+  A: { w: 0.0165, h: 0.0135, p: 2.6, teeth: 0.35, tongue: 1, y: -0.002 },
+  I: { w: 0.0195, h: 0.0048, p: 3.6, teeth: 1, tongue: 0, y: 0 },
+  U: { w: 0.0088, h: 0.0095, p: 2.0, teeth: 0, tongue: 0, y: 0 },
+  E: { w: 0.0175, h: 0.0080, p: 3.0, teeth: 0.8, tongue: 0.35, y: -0.0005 },
+  O: { w: 0.0110, h: 0.0128, p: 2.0, teeth: 0, tongue: 0.45, y: -0.001 },
+  // consonant groups
+  M: { w: 0.0150, h: 0.0024, p: 4.0, teeth: 0, tongue: 0, y: 0.0004 },            // M B P: lips pressed together
+  F: { w: 0.0150, h: 0.0052, p: 3.2, teeth: 1, tongue: 0, y: 0, tb: 1 },           // F V: upper teeth rest on the lower lip
+  L: { w: 0.0145, h: 0.0078, p: 2.8, teeth: 0.55, tongue: 0.8, y: -0.0005, tup: 1 }, // L T D N: tongue tip up behind the teeth
+  S: { w: 0.0165, h: 0.0046, p: 3.8, teeth: 1, tongue: 0, y: 0, lo: 1 },           // S Z C J: teeth together
+  K: { w: 0.0125, h: 0.0080, p: 2.4, teeth: 0.3, tongue: 0.75, y: -0.0008 },       // K G H R: open, tongue pulled back
+  '-': { w: 0.0135, h: 0.0011, p: 2.4, teeth: 0, tongue: 0, y: 0 },                // rest between words
+};
+for (const v of Object.values(VIS)) { v.tb ??= 0; v.tup ??= 0; v.lo ??= 0; }
+const LETTER = { B: 'M', P: 'M', M: 'M', F: 'F', V: 'F', L: 'L', T: 'L', D: 'L', N: 'L', S: 'S', Z: 'S', C: 'S', J: 'S', X: 'S',
+  K: 'K', G: 'K', H: 'K', R: 'K', Q: 'K', W: 'U', Y: 'I' };
+const mouthO = new THREE.Group(); mouthO.position.set(0, 0.05, 0.1016); mouthO.scale.set(1.45, 1.45, 1); mouthO.visible = false; head.add(mouthO);
+const mOuter = add(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: C.orange, emissive: C.orange, emissiveIntensity: 0.9 }), 0, 0, 0, mouthO);
+const mInner = add(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: '#2A0F08' }), 0, 0, 0.0008, mouthO);
+const mTongue = add(new THREE.CircleGeometry(1, 32, 0, Math.PI), new THREE.MeshBasicMaterial({ color: '#E86A6A' }), 0, 0, 0.0016, mouthO);
+const mTeeth = add(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#F4FBFA' }), 0, 0, 0.0022, mouthO);
+const mTeethLo = add(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#DCE7E6' }), 0, 0, 0.0022, mouthO);
+const superPts = (w, h, p, n = 56) => { const pts = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+  pts.push(new THREE.Vector2(Math.sign(c) * w * Math.abs(c) ** (2 / p), Math.sign(s) * h * Math.abs(s) ** (2 / p))); } return pts; };
+const cur = { ...VIS['-'] };
+function drawMouth(v) {
+  const rim = 0.0026, iw = Math.max(0.0004, v.w - rim), ih = Math.max(0.0002, v.h - rim);
+  mOuter.geometry.dispose(); mOuter.geometry = new THREE.ShapeGeometry(new THREE.Shape(superPts(v.w, Math.max(v.h, 0.0014), v.p)));
+  mInner.geometry.dispose(); mInner.geometry = new THREE.ShapeGeometry(new THREE.Shape(superPts(iw, ih, v.p)));
+  mouthO.position.y = 0.05 + v.y * 1.45;
+  const tw = iw * 1.5 * Math.min(1, 0.55 + (v.p - 2) * 0.35);
+  const th = Math.min(ih * (0.55 + 0.4 * v.tb + 0.4 * v.lo), 0.0034) * v.teeth;  // upper teeth: under the top lip, or down on the lower lip (F)
+  mTeeth.visible = th > 0.0003; mTeeth.scale.set(tw, th, 1); mTeeth.position.y = ih - th / 2 - 0.0002 - (ih * 2 - th - 0.0006) * v.tb * 0.85;
+  const tl = Math.min(ih * 0.8, 0.003) * v.lo;                              // lower teeth (S)
+  mTeethLo.visible = tl > 0.0003; mTeethLo.scale.set(tw * 0.92, tl, 1); mTeethLo.position.y = -ih + tl / 2 + 0.0002;
+  const tg = ih * 0.5 * v.tongue;                                            // tongue: from the bottom, or tip raised to the top (L)
+  mTongue.visible = tg > 0.0005; mTongue.scale.set(iw * (0.62 - 0.25 * v.tup), tg * (1 - 2 * v.tup), 1);
+  mTongue.position.y = (-ih + 0.0002) * (1 - v.tup) + (ih - th - 0.0002) * v.tup;
+}
+// what Zuno "says" in talk mode: letters become visemes; consonants get the placeholder half-closed shape for now
+let seq = [], seqDur = 1;
+function say(text) {                         // letters -> visemes; NG and NY are single sounds
+  seq = []; const T = text.toUpperCase().replace(/NG/g, 'K').replace(/NY/g, 'L');
+  for (const ch of T) {
+    if ('AIUEO'.includes(ch)) seq.push([ch, 0.16, ch]);
+    else if (LETTER[ch]) seq.push([LETTER[ch], ch === 'W' || ch === 'Y' ? 0.09 : 0.08, ch]);
+    else if (/[ ,.!?]/.test(ch)) seq.push(['-', /[,.!?]/.test(ch) ? 0.32 : 0.12, ' ']);
+  }
+  seq.push(['-', 0.8, ' ']); seqDur = seq.reduce((a, [, d]) => a + d, 0);
+}
+say('halo aku zuno, suka bongkar alat elektronik');
+let letterNow = ' ';
+const visAt = (t) => { let x = t % seqDur; for (const [k, d, ch] of seq) { if (x < d) { letterNow = ch; return k; } x -= d; } return '-'; };
+let holdVis = null, holdT = 0, visNow = '-', holdLabel = '';
+let talkK = 0; [mTeeth, mTeethLo, mTongue].forEach((m) => { m.visible = false; m.scale.setScalar(0.001); });
+[-1, 1].forEach((d) => { add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 32).rotateZ(Math.PI / 2), orange, d * 0.142, 0.1, 0.02, head); add(new THREE.TorusGeometry(0.019, 0.003, 8, 32).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#7CF5E4', emissive: '#7CF5E4', emissiveIntensity: 1.2 }), d * 0.149, 0.1, 0.02, head); });
+const ant = new THREE.Group(); ant.position.set(0.075, 0.2, -0.03); head.add(ant);
+add(new THREE.CylinderGeometry(0.004, 0.005, 0.05, 8), metal, 0, 0.025, 0, ant); add(new THREE.SphereGeometry(0.013, 16, 12), orange, 0, 0.055, 0, ant);
+// this episode's EEG headset
+const hs = new THREE.Group(); hs.position.set(0, 0.1, -0.01); head.add(hs);
+add(new THREE.TorusGeometry(0.152, 0.01, 12, 48, Math.PI), gloss(C.cream, 0.3), 0, 0, 0, hs);
+const ledM = new THREE.MeshStandardMaterial({ color: C.teal, emissive: '#38E0CF', emissiveIntensity: 2 });
+[-55, -28, 0, 28, 55].forEach((a) => { const r = a * Math.PI / 180, p = new THREE.Group(); p.position.set(Math.sin(r) * 0.135, Math.cos(r) * 0.135, 0); p.rotation.z = -r; hs.add(p); add(rbox(0.032, 0.022, 0.04, 0.008), orange, 0, 0, 0, p); add(new THREE.SphereGeometry(0.007, 12, 8), ledM, 0, 0, 0.021, p); });
+window.pose = () => {};
+// the headset is a prop for the EEG episode only: hidden by default
+hs.visible = false;
+window.wear = (on) => { hs.visible = !!on; };
+// open (1) or close (0) a gripper
+window.grip = (side, open) => arm[side].jaws.forEach((j, i) => { j.rotation.z = (i ? 1 : -1) * (0.02 + 0.5 * open); });
+
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.2 }));
+floor.receiveShadow = true; scene.add(floor);
+scene.add(new THREE.HemisphereLight('#FFF1E2', '#E3A07C', 0.6));
+const key = new THREE.DirectionalLight('#FFF1E2', 2.6); key.position.set(-1.2, 2.2, 2.0); key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048); key.shadow.radius = 5; key.shadow.bias = -0.0004;
+Object.assign(key.shadow.camera, { left: -1.2, right: 1.2, top: 1.0, bottom: -1.0, near: 0.5, far: 6 }); scene.add(key);
+const fill = new THREE.DirectionalLight('#FFE3CF', 0.6); fill.position.set(1.6, 1, 1.5); scene.add(fill);
+const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 20); cam.position.set(0.55, 0.42, 1.25);
+const ctl = new OrbitControls(cam, cv); ctl.target.set(0, 0.24, 0); ctl.enableDamping = true; ctl.minDistance = 0.6; ctl.maxDistance = 2.6;
+ctl.maxPolarAngle = Math.PI * 0.55; ctl.autoRotate = true; ctl.autoRotateSpeed = 1.2;
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches; if (still) ctl.autoRotate = false;
+function size() { const w = cv.clientWidth, h = cv.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+const ro = new ResizeObserver(size); ro.observe(cv);
+
+// ---- the 12 servos: channel, name, range in degrees, rest ----
+const SERVOS = [
+  { k: 'pan', n: 'Leher putar', min: -90, max: 90, rest: 0 },
+  { k: 'tilt', n: 'Leher angguk', min: -25, max: 25, rest: 0 },
+  { k: 'pitchL', n: 'Bahu kiri ayun', min: -60, max: 120, rest: 7 },
+  { k: 'pitchR', n: 'Bahu kanan ayun', min: -60, max: 120, rest: 7 },
+  { k: 'rollL', n: 'Bahu kiri angkat', min: -5, max: 150, rest: 3 },
+  { k: 'rollR', n: 'Bahu kanan angkat', min: -5, max: 150, rest: 3 },
+  { k: 'gripL', n: 'Capit kiri (%)', min: 0, max: 100, rest: 0 },
+  { k: 'gripR', n: 'Capit kanan (%)', min: 0, max: 100, rest: 0 },
+  { k: 'hipL', n: 'Pinggul kiri putar', min: -30, max: 30, rest: 0 },
+  { k: 'hipR', n: 'Pinggul kanan putar', min: -30, max: 30, rest: 0 },
+  { k: 'ankL', n: 'Pergelangan kaki kiri', min: -25, max: 25, rest: 0 },
+  { k: 'ankR', n: 'Pergelangan kaki kanan', min: -25, max: 25, rest: 0 },
+];
+const rest = () => Object.fromEntries(SERVOS.map((s) => [s.k, s.rest]));
+let manual = rest(), pose = rest(), anim = null, animT0 = 0;
+const box = document.getElementById('sliders');
+box.innerHTML = SERVOS.map((s, i) => `<div class="sv"><label for="s-${s.k}"><b>${i}</b>${s.n}</label><output id="o-${s.k}">${s.rest}°</output><input type="range" id="s-${s.k}" min="${s.min}" max="${s.max}" step="1" value="${s.rest}"></div>`).join('');
+const sl = Object.fromEntries(SERVOS.map((s) => [s.k, [document.getElementById('s-' + s.k), document.getElementById('o-' + s.k)]]));
+const unit = (k) => k.startsWith('grip') ? '%' : '°';
+SERVOS.forEach((s) => sl[s.k][0].addEventListener('input', (e) => { stopAnim(); manual[s.k] = +e.target.value; }));
+document.getElementById('b-reset').addEventListener('click', () => { stopAnim(); manual = rest(); });
+
+// ---- animations: each returns a full pose for time t (seconds) ----
+const S = Math.sin, sm = (u) => u < 0 ? 0 : u > 1 ? 1 : u * u * (3 - 2 * u);
+const ANIMS = {
+  'Halo': { dur: 4, face: 'senang', f: (t) => { const w = sm(t / 0.5) * (1 - sm((t - 3.3) / 0.5)); return { ...rest(), rollR: 3 + w * (125 + 15 * S(t * 9)), pitchR: 7 + 15 * w, tilt: -8 * w, pan: 12 * w, gripR: w * (50 + 50 * S(t * 9)) }; } },
+  'Lihat sekeliling': { dur: 6, face: 'kaget', f: (t) => ({ ...rest(), pan: 70 * S(t * 1.05), tilt: 12 * S(t * 2.1), pitchL: 7 + 10 * S(t * 1.05), pitchR: 7 - 10 * S(t * 1.05), hipL: 8 * S(t * 1.05), hipR: 8 * S(t * 1.05) }) },
+  'Joget': { dur: 6, face: 'senang', f: (t) => { const b = t * 7; return { pan: 20 * S(b / 2), tilt: 10 * S(b), pitchL: 50 + 40 * S(b), pitchR: 50 - 40 * S(b), rollL: 30 + 25 * S(b / 2), rollR: 30 - 25 * S(b / 2), gripL: 50 + 50 * S(b), gripR: 50 - 50 * S(b), hipL: 18 * S(b / 2), hipR: 18 * S(b / 2), ankL: 12 * S(b / 2), ankR: 12 * S(b / 2) }; } },
+  'Jalan': { dur: 6, face: 'senang', f: (t) => { const p = t * 4; return { ...rest(), pan: 6 * S(p), ankL: 18 * S(p), ankR: 18 * S(p), hipL: 22 * S(p - 1.57), hipR: 22 * S(p - 1.57), pitchL: 7 + 25 * S(p - 1.57), pitchR: 7 - 25 * S(p - 1.57), rollL: 12, rollR: 12 }; } },
+  'Aha!': { dur: 3.5, face: 'aha', f: (t) => { const u = sm(t / 0.6) * (1 - sm((t - 2.8) / 0.6)); return { ...rest(), rollL: 3 + 135 * u, rollR: 3 + 135 * u, pitchL: 7 + 20 * u, pitchR: 7 + 20 * u, gripL: 100 * u, gripR: 100 * u, tilt: -18 * u, ankL: 4 * u * S(t * 18), ankR: -4 * u * S(t * 18) }; } },
+  'Tes semua servo': { dur: SERVOS.length * 1.4, face: 'senang', f: (t) => { const i = Math.min(SERVOS.length - 1, Math.floor(t / 1.4)), s = SERVOS[i], u = S((t - i * 1.4) / 1.4 * Math.PI * 2); const p = rest(); p[s.k] = u > 0 ? s.rest + (s.max - s.rest) * u * 0.9 : s.rest + (s.rest - s.min) * u * 0.9; return p; } },
+};
+const ab = document.getElementById('anims');
+ab.innerHTML = Object.keys(ANIMS).map((n) => `<button data-anim="${n}" aria-pressed="false">${n}</button>`).join('') + '<button id="b-stop">Berhenti</button>';
+const mode = document.getElementById('mode');
+function playAnim(n) { anim = n; animT0 = clock.getElapsedTime(); setFace(ANIMS[n].face); mode.textContent = `Memutar animasi “${n}”. Slider mengikuti; geser salah satu untuk kembali ke mode manual.`; ab.querySelectorAll('[data-anim]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.anim === n)); }
+function stopAnim() { if (anim) { manual = { ...pose }; anim = null; } mode.textContent = 'Mode manual: geser slider untuk menggerakkan servo.'; ab.querySelectorAll('[data-anim]').forEach((b) => b.setAttribute('aria-pressed', false)); }
+ab.querySelectorAll('[data-anim]').forEach((b) => b.addEventListener('click', () => playAnim(b.dataset.anim)));
+document.getElementById('b-stop').addEventListener('click', stopAnim);
+
+// ---- chest LED ring modes ----
+const LED = { 'Diam': 'idle', 'Berpikir': 'think', 'Bicara': 'talk', 'Baterai 70%': 'batt', 'Baterai lemah': 'low', 'Aha!': 'aha' };
+let led = 'idle', ledT0 = 0;
+const lb = document.getElementById('leds');
+lb.innerHTML = Object.entries(LED).map(([n, k]) => `<button data-led="${k}" aria-pressed="${k === 'idle'}">${n}</button>`).join('');
+lb.querySelectorAll('[data-led]').forEach((b) => b.addEventListener('click', () => { led = b.dataset.led; ledT0 = clock.getElapsedTime(); lb.querySelectorAll('[data-led]').forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
+const cOn = new THREE.Color('#38E0CF'), cLow = new THREE.Color('#FF4D4D'), cOff = new THREE.Color('#0B2A2A');
+// heart core: lub-dub beat, rate and colour follow the mode
+const HEART = { idle: [66, '#38E0CF'], think: [96, '#8B7CFF'], talk: [0, '#38E0CF'], batt: [60, '#5BE37D'], low: [44, '#FF4D4D'], aha: [130, '#FFD23F'] };
+const cCore = new THREE.Color(), cDim = new THREE.Color('#0E1A1C');
+const beat = (ph) => { const p1 = Math.exp(-(((ph - 0.06) / 0.045) ** 2)), p2 = 0.65 * Math.exp(-(((ph - 0.3) / 0.06) ** 2)); return Math.max(p1, p2); };
+let heartPh = 0, heartLast = 0;
+const pulse = (k) => { core.scale.setScalar(1 + 0.04 * k); };
+function leds(t) {
+  const lt = t - ledT0;
+  { const [bpm, hex] = HEART[led]; const dt = Math.min(0.1, t - heartLast); heartLast = t;
+    let k;
+    if (led === 'talk') { visNow = still ? 'A' : visAt(lt); talkK = Math.min(1, cur.h / 0.0135); k = 0.2 + 0.8 * talkK; }
+    else { heartPh = (heartPh + dt * bpm / 60) % 1; k = still ? 0.6 : beat(heartPh); }
+    cCore.set(hex); coreMat.emissive.copy(cDim).lerp(cCore, 0.12 + 0.88 * k); coreMat.emissiveIntensity = 0.2 + 2.9 * k;
+    coreMat.color.copy(cDim).lerp(cCore, 0.18 + 0.55 * k).lerp(new THREE.Color('#ffffff'), 0.35 * k); pulse(k); }
+  ledSeg.forEach((m, i) => {
+    let v = 0, col = cOn;
+    if (led === 'idle') v = still ? 0.8 : 0.45 + 0.35 * Math.sin(t * 1.6);
+    if (led === 'think') { const head = (lt * 10) % 16, d = (head - i + 16) % 16; v = d < 5 ? 1 - d / 5 : 0.05; }
+    if (led === 'talk') { const lvl = 0.35 + 0.65 * Math.abs(Math.sin(lt * 7.3) * Math.sin(lt * 3.1 + 1)); const d = Math.min(i, 16 - i) / 8; v = d <= lvl ? 1 : 0.06; }
+    if (led === 'batt') v = i < Math.round(16 * 0.7 * Math.min(1, lt / 1.2)) ? 1 : 0.05;
+    if (led === 'low') { col = cLow; v = i < 3 ? 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(lt * 4)) : 0.03; }
+    if (led === 'aha') { const u = Math.min(1, lt / 0.5); v = u >= 1 ? 1 : (i / 16 < u ? 1 : 0.05); }
+    m.emissive.copy(col).lerp(cOff, 1 - v); m.emissiveIntensity = 0.4 + 2.2 * v; m.color.copy(col).lerp(cOff, (1 - v) * 0.85);
+  });
+}
+document.querySelectorAll('[data-v]').forEach((b) => b.addEventListener('click', () => { if (led === 'talk') lb.querySelector('[data-led=idle]').click(); setFace('senang'); holdVis = b.dataset.v; holdLabel = b.dataset.l || b.dataset.v; holdT = clock.getElapsedTime(); }));
+document.getElementById('b-say').addEventListener('click', () => { say(document.getElementById('sayTxt').value || 'halo'); document.getElementById('b-talk').click(); });
+document.getElementById('sayTxt').addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('b-say').click(); });
+document.getElementById('b-talk').addEventListener('click', () => { setFace('senang'); lb.querySelector('[data-led=talk]').click(); });
+// link faces to LED moods
+const faceLed = { senang: 'idle', kaget: 'think', ngantuk: 'low', aha: 'aha' };
+
+// ---- face and view buttons ----
+let face = 'senang';
+const eyeBase = eyes.map((e) => e.position.clone());
+function setFace(f) { face = f; document.querySelectorAll('[data-face]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.face === f)); }
+document.querySelectorAll('[data-face]').forEach((b) => b.addEventListener('click', () => { setFace(b.dataset.face); lb.querySelector(`[data-led=${faceLed[b.dataset.face]}]`).click(); }));
+const bSpin = document.getElementById('b-spin'), bHs = document.getElementById('b-hs');
+bSpin.setAttribute('aria-pressed', ctl.autoRotate);
+bSpin.addEventListener('click', () => { ctl.autoRotate = !ctl.autoRotate; bSpin.setAttribute('aria-pressed', ctl.autoRotate); });
+bHs.addEventListener('click', () => { hs.visible = !hs.visible; bHs.setAttribute('aria-pressed', hs.visible); });
+
+// ---- apply a pose (degrees) to the joints ----
+const R = Math.PI / 180;
+function apply(p) {
+  neck.rotation.y = p.pan * R;
+  head.rotation.x = p.tilt * R + (face === 'ngantuk' ? 0.12 : 0);
+  arm.L.el.rotation.set(-p.pitchL * R, 0, 0); arm.R.el.rotation.set(-p.pitchR * R, 0, 0);
+  arm.L.rl.rotation.z = -p.rollL * R; arm.R.rl.rotation.z = p.rollR * R;
+  [['L', p.gripL], ['R', p.gripR]].forEach(([s, g]) => arm[s].jaws.forEach((j, i) => { j.rotation.z = (i ? 1 : -1) * (0.02 + 0.5 * g / 100); }));
+  leg.L.hp.rotation.y = p.hipL * R; leg.R.hp.rotation.y = p.hipR * R;
+  leg.L.kn.rotation.z = p.ankL * R; leg.R.kn.rotation.z = p.ankR * R;
+  const a = (p.ankL + p.ankR) / 2 * R;                       // tilting both ankles rocks the body onto one foot's edge
+  jero.rotation.z = -a; jero.position.y = 0.04 * Math.abs(Math.sin(a));
+}
+const clock = new THREE.Clock();
+function frame() {
+  const t = clock.getElapsedTime();
+  ctl.update();
+  let target = manual;
+  if (anim) { const A = ANIMS[anim], at = t - animT0; if (at > A.dur && anim !== 'Jalan' && anim !== 'Joget' && anim !== 'Lihat sekeliling') { pose = A.f(A.dur); stopAnim(); target = manual; } else target = A.f(at % A.dur); }
+  for (const s of SERVOS) {                                 // ease toward the target, like a real servo with limited speed
+    pose[s.k] += (target[s.k] - pose[s.k]) * (anim ? 0.35 : 0.2);
+    if (anim) { sl[s.k][0].value = Math.round(pose[s.k]); }
+    sl[s.k][1].textContent = Math.round(anim ? pose[s.k] : manual[s.k]) + unit(s.k);
+  }
+  apply(pose);
+  leds(t);
+  const blink = still ? 0 : Math.max(0, 1 - Math.abs((t % 4.2) - 4.0) / 0.1);
+  const sy = { senang: 1, kaget: 1.25, ngantuk: 0.28, aha: 1.15 }[face], sx = { senang: 1, kaget: 1.25, ngantuk: 1.1, aha: 1.15 }[face];
+  eyes.forEach((e, i) => { e.scale.set(sx, sy * (1 - 0.9 * blink), 0.06); e.position.y = eyeBase[i].y + (face === 'ngantuk' ? -0.012 : 0); });
+  smile.scale.set(face === 'kaget' ? 0.6 : face === 'aha' ? 1.4 : 1, face === 'kaget' ? 1.6 : 1, 0.15);
+  const holding = !!holdVis && t - holdT < 1.6; if (holdVis && !holding) holdVis = null;
+  const talking = led === 'talk' || holding === true, tv = VIS[holding ? holdVis : visNow];
+  for (const key in cur) cur[key] += (tv[key] - cur[key]) * (still ? 1 : 0.38);    // quick blend between mouth shapes
+  smile.visible = !talking; mouthO.visible = talking;
+  if (talking) drawMouth(cur);
+  document.getElementById('visTag').textContent = talking ? (holding ? holdLabel : letterNow.trim() || '·') : '';
+  eyeM.emissiveIntensity = face === 'aha' ? 2.6 : 1.6;
+  ant.rotation.z = face === 'aha' && !still ? 0.18 * Math.sin(t * 12) : 0;
+  renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+size(); document.getElementById('load').remove(); frame();
+}
+</script>
+</body></html>
